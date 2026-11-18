@@ -4237,4 +4237,680 @@ into this:
 * Prefer to use more default arguments to reduce the number of constructors in the class.
 
 ### 14.13 — Temporary class objects
-* 
+* Below is an example where _lvalue_ works but _rvalue_ doesn't:
+```
+#include <iostream>
+
+void addOne(int& value) // pass by non-const references requires lvalue
+{
+    ++value;
+}
+
+int main()
+{
+    int sum { 5 + 3 };
+    addOne(sum);   // okay, sum is an lvalue
+
+    addOne(5 + 3); // compile error: not an lvalue
+
+    return 0;
+}
+```
+* A _temporary_ object has no name and exists only for the duration of the expression. Also called _anonymous_ or _unnamed_ object.
+* A temporary object can be created explicitly or implicitly. See example below:
+```
+    #include <iostream>
+    
+    class IntPair
+    {
+    private:
+        int m_x{};
+        int m_y{};
+    
+    public:
+        IntPair(int x, int y)
+            : m_x { x }, m_y { y }
+        {}
+    
+        int x() const { return m_x; }
+        int y() const{ return m_y; }
+    };
+    
+    void print(IntPair p)
+    {
+        std::cout << "(" << p.x() << ", " << p.y() << ")\n";
+    }
+    
+    int main()
+    {
+        // Case 1: Pass variable
+        IntPair p { 3, 4 };
+        print(p);
+    
+        // Case 2: Explicitly construct temporary IntPair and pass to function
+        print(IntPair { 5, 6 } );
+    
+        // Case 3: Implicitly convert { 7, 8 } to a temporary Intpair and pass to function
+        print( { 7, 8 } );
+    
+        return 0;
+    }
+```
+* Below is another example of temporary objects being created. In this case, they're being used as return values:
+```
+    #include <iostream>
+    
+    class IntPair
+    {
+    private:
+        int m_x{};
+        int m_y{};
+    
+    public:
+        IntPair(int x, int y)
+            : m_x { x }, m_y { y }
+        {}
+    
+        int x() const { return m_x; }
+        int y() const { return m_y; }
+    };
+    
+    void print(IntPair p)
+    {
+        std::cout << "(" << p.x() << ", " << p.y() << ")\n";
+    }
+    
+    // Case 1: Create named variable and return
+    IntPair ret1()
+    {
+        IntPair p { 3, 4 };
+        return p; // returns temporary object (initialized using p)
+    }
+    
+    // Case 2: Create temporary IntPair and return
+    IntPair ret2()
+    {
+        return IntPair { 5, 6 }; // returns temporary object (initialized using another temporary object)
+    }
+    
+    // Case 3: implicitly convert { 7, 8 } to IntPair and return
+    IntPair ret3()
+    {
+        return { 7, 8 }; // returns temporary object (initialized using another temporary object)
+    }
+    
+    int main()
+    {
+        print(ret1());
+        print(ret2());
+        print(ret3());
+    
+        return 0;
+    }
+```
+* When casting an object, prefer in the following order (most to least)
+    - `static_cast`
+    - list-initialized
+    - c-style cast (avoid in general)
+* For example,
+```
+    #include "printString.h"
+    #include <iostream>
+    #include <string>
+    #include <string_view>
+    
+    void printString(const std::string &s)
+    {
+        std::cout << s << '\n';
+    }
+    
+    int main()
+    {
+        std::string_view sv { "Hello" };
+    
+        // We want to print sv using the printString() function
+    
+    //    printString(sv); // compile error: a std::string_view won't implicitly convert to a std::string
+    
+        printString( static_cast<std::string>(sv) ); // Case 1: static_cast returns a temporary std::string direct-initialized with sv
+        printString( std::string { sv } );           // Case 2: explicitly creates a temporary std::string list-initialized with sv
+        printString( std::string ( sv ) );           // Case 3: C-style cast returns temporary std::string direct-initialized with sv (avoid this one!)
+    
+        return 0;
+    }
+```
+
+### 14.14 — Introduction to the copy constructor
+* _copy constructor_ - constructor that initializes an object using another object (of the same type).
+* An _implicit_ copy constructor is supplied if no copy constructor function is defined in the class. By default, an implicit copy constructor does memberwise initialization. Below is an example ...
+```
+    #include <iostream>
+    
+    class Fraction
+    {
+    private:
+        int m_numerator{ 0 };
+        int m_denominator{ 1 };
+    
+    public:
+        // Default constructor
+        Fraction(int numerator=0, int denominator=1)
+            : m_numerator{numerator}, m_denominator{denominator}
+        {
+        }
+    
+        void print() const
+        {
+            std::cout << "Fraction(" << m_numerator << ", " << m_denominator << ")\n";
+        }
+    };
+    
+    int main()
+    {
+        Fraction f { 5, 3 };  // Calls Fraction(int, int) constructor
+        Fraction fCopy { f }; // What constructor is used here?
+    
+        f.print();
+        fCopy.print();
+    
+        return 0;
+    }
+```
+* which prints out ...
+```
+    Fraction(5, 3)
+    Fraction(5, 3)
+```
+* An _explicit_ copy constructor is a copy constructor function that is defined in the class. Below is an example ...
+```
+    #include <iostream>
+    
+    class Fraction
+    {
+    private:
+        int m_numerator{ 0 };
+        int m_denominator{ 1 };
+    
+    public:
+        // Default constructor
+        Fraction(int numerator=0, int denominator=1)
+            : m_numerator{numerator}, m_denominator{denominator}
+        {
+        }
+    
+        // Copy constructor
+        Fraction(const Fraction& fraction)
+            // Initialize our members using the corresponding member of the parameter
+            : m_numerator{ fraction.m_numerator }
+            , m_denominator{ fraction.m_denominator }
+        {
+            std::cout << "Copy constructor called\n"; // just to prove it works
+        }
+    
+        void print() const
+        {
+            std::cout << "Fraction(" << m_numerator << ", " << m_denominator << ")\n";
+        }
+    };
+    
+    int main()
+    {
+        Fraction f { 5, 3 };  // Calls Fraction(int, int) constructor
+        Fraction fCopy { f }; // Calls Fraction(const Fraction&) copy constructor
+    
+        f.print();
+        fCopy.print();
+    
+        return 0;
+    }
+```
+* ... which prints out ...
+```
+    Copy constructor called
+    Fraction(5, 3)
+    Fraction(5, 3)
+```
+* Copy constructors should not do anything else besides copying.
+* Prefer using the implicit constructor unless there's a specific feature needed when copying an object.
+    - If using your own copy constructor, parameter should be const lvalue reference (see above example).
+* A class's copy constructor is invoked whenever an object of that class is passed by value, since a copy is made. For example, ...
+```
+    #include <iostream>
+    
+    class Fraction
+    {
+    private:
+        int m_numerator{ 0 };
+        int m_denominator{ 1 };
+    
+    public:
+        // Default constructor
+        Fraction(int numerator = 0, int denominator = 1)
+            : m_numerator{ numerator }, m_denominator{ denominator }
+        {
+        }
+    
+        // Copy constructor
+        Fraction(const Fraction& fraction)
+            : m_numerator{ fraction.m_numerator }
+            , m_denominator{ fraction.m_denominator }
+        {
+            std::cout << "Copy constructor called\n";
+        }
+    
+        void print() const
+        {
+            std::cout << "Fraction(" << m_numerator << ", " << m_denominator << ")\n";
+        }
+    };
+    
+    void printFraction(Fraction f) // f is pass by value
+    {
+        f.print();
+    }
+    
+    int main()
+    {
+        Fraction f{ 5, 3 };
+    
+        printFraction(f); // f is copied into the function parameter using copy constructor
+    
+        return 0;
+    }
+```
+* prints out ...
+```
+    Copy constructor called
+    Fraction(5, 3)
+```
+* A function returning an object by value will also invoke its copy constructor since return by value creates a copy.
+* Even though a class with no defined copy constructor has an implicit one, a _default_ copy constructor can be requested using `= default`:
+```
+    #include <iostream>
+    
+    class Fraction
+    {
+    private:
+        int m_numerator{ 0 };
+        int m_denominator{ 1 };
+    
+    public:
+        // Default constructor
+        Fraction(int numerator=0, int denominator=1)
+            : m_numerator{numerator}, m_denominator{denominator}
+        {
+        }
+    
+        // Explicitly request default copy constructor
+        Fraction(const Fraction& fraction) = default;
+    
+        void print() const
+        {
+            std::cout << "Fraction(" << m_numerator << ", " << m_denominator << ")\n";
+        }
+    };
+    
+    int main()
+    {
+        Fraction f { 5, 3 };
+        Fraction fCopy { f };
+    
+        f.print();
+        fCopy.print();
+    
+        return 0;
+    }
+```
+* It is possible to **not** allow copies of an object to be made, in which case, the compiler will prevent copies being made.
+* The C++ rule of three(pre C++11): if a class requires a user-defined copy constructor, destructor, or copy assignment operator, then it probably requires all three.
+* The C++ rule of five (as of C++11) adds the move constructor and move assignment operator.
+* These rules to be explained in more detail when covering dynamic memory allocation.
+
+### 14.15 — Class initialization and copy elision
+* _Copy elison_ is when the compiler optimizes out an object copy. For example ...
+```
+#include <iostream>
+
+class Something
+{
+    int m_x{};
+
+public:
+    Something(int x)
+        : m_x{ x }
+    {
+        std::cout << "Normal constructor\n";
+    }
+
+    Something(const Something& s)
+        : m_x { s.m_x }
+    {
+        std::cout << "Copy constructor\n";
+    }
+
+    void print() const { std::cout << "Something(" << m_x << ")\n"; }
+};
+
+int main()
+{
+    Something s { Something { 5 } }; // focus on this line
+    s.print();
+
+    return 0;
+}
+```
+* ... the line `Something s { Something { 5 } };` is close to `Something s { 5 };`. The compiler might do this replacement, which would be a _copy elison_ (_elison_ means _omission_). In doing so, the copy constructor would not be called. If the copy constructor only copies member data, this is fine. But if it does anything else, this would produce different behavior which is undesirable. For example, the above program prints ...
+```
+Normal constructor
+Copy constructor
+Something(5)
+```
+* ... but the program with the copy elision which uses `Something s { 5 };` instead would print ...
+```
+Normal constructor
+Something(5)
+```
+* If copy constructor is expected to be called but isn't, it could be copy elison.
+* Prior to C++17, copy elison was optional. In C++17 and newer, copy elison is mandatory in some cases.
+
+### 14.16 — Converting constructors and the explicit keyword
+* Type conversion example, that converts a fundamental type to another:
+```
+#include <iostream>
+
+void printDouble(double d) // has a double parameter
+{
+    std::cout << d;
+}
+
+int main()
+{
+    printDouble(5); // we're supplying an int argument
+
+    return 0;
+}
+```
+* User-defined conversion example, which converts a fundamental type to a user-defined type ...
+```
+    #include <iostream>
+    
+    class Foo
+    {
+    private:
+        int m_x{};
+    public:
+        Foo(int x)
+            : m_x{ x }
+        {
+        }
+    
+        int getX() const { return m_x; }
+    };
+    
+    void printFoo(Foo f) // has a Foo parameter
+    {
+        std::cout << f.getX();
+    }
+    
+    int main()
+    {
+        printFoo(5); // we're supplying an int argument
+    
+        return 0;
+    }
+```
+* ... in `printFoo(5)`, it's given an integer but it needs to be type `Foo`. The `Foo` constructor does exactly this (take an `int` and return a `Foo`) so this is called. Thus, the the `int` 5 gets converted to temporary `Foo` object whose member is initialized to `5` per the constructor and the `printFoo` argument is satisfied.
+* Only a single user-defined conversion can happen at a time. For example, ...
+```
+    #include <iostream>
+    #include <string>
+    #include <string_view>
+    
+    class Employee
+    {
+    private:
+        std::string m_name{};
+    
+    public:
+        Employee(std::string_view name)
+            : m_name{ name }
+        {
+        }
+    
+        const std::string& getName() const { return m_name; }
+    };
+    
+    void printEmployee(Employee e) // has an Employee parameter
+    {
+        std::cout << e.getName();
+    }
+    
+    int main()
+    {
+        printEmployee("Joe"); // we're supplying an string literal argument
+    
+        return 0;
+    }
+```
+* will not compile because `string` "Joe" must be converted to `string_view` and then to `Employee`. To fix, can replace `"Joe"` with `"Joe"sv` to remove one conversion, leaving only the `string_view` to `Employee` conversion. Could also fix by using `printEmployee(Employee{ "Joe" });` as the function call, where the only conversion is `string` Joe to `string_view` (`string_view` to `Employee` is removed).
+* Below is an example of a constructor being used for implicit conversion, here `5` ...
+```
+    #include <iostream>
+    
+    class Dollars
+    {
+    private:
+        int m_dollars{};
+    
+    public:
+        Dollars(int d)
+            : m_dollars{ d }
+        {
+        }
+    
+        int getDollars() const { return m_dollars; }
+    };
+    
+    void print(Dollars d)
+    {
+        std::cout << "$" << d.getDollars();
+    }
+    
+    int main()
+    {
+        print(5);
+    
+        return 0;
+    }
+```
+* ... which prints out `$5`. This could be desireable, but the programmer may also find this undesireable. To prevent a constructor from implicit conversion, the `explicit` keyword can be used in front of it ...
+```
+    #include <iostream>
+    
+    class Dollars
+    {
+    private:
+        int m_dollars{};
+    
+    public:
+        explicit Dollars(int d) // now explicit
+            : m_dollars{ d }
+        {
+        }
+    
+        int getDollars() const { return m_dollars; }
+    };
+    
+    void print(Dollars d)
+    {
+        std::cout << "$" << d.getDollars();
+    }
+    
+    int main()
+    {
+        print(5); // compilation error because Dollars(int) is explicit
+    
+        return 0;
+    }
+```
+* `explicit` also prevents a constructor from doing copy initialization or copy-list initialization.
+* For constructors declared in a class but defined outside, `explicit` is only used on the declaration in the class.
+* From the above example, the following would be okay given the `explicit Dollars` constructor:
+```
+    Dollars d1(5);                  // Direct initialization, okay
+    Dollars d2{5};                  // Direct list initialization, okay
+    
+    print(5);                       // Implicit object conversion, NOT okay
+    print(Dollars{5});              // Explicit object creation, okay
+    print(static_cast<Dollars>(5)); // static_cast, okay
+```
+* Note that return by value also won't work when an implicit conversion is needed but the object constructor is explicit. For example, if the return value of a function is a class object, but the function is trying to return an integer, an implicit conversion is being invoked, but `explicit` prevents this.
+* Best practices: 
+    - Make any constructor that accepts a single argument explicit by default. If an implicit conversion between types is both semantically equivalent and performant, you can consider making the constructor non-explicit.
+    - Do not make copy or move constructors explicit, as these do not perform conversions.
+
+### 14.17 — Constexpr aggregates and classes
+* A class function must be `constexpr` to be used in a `constexpr` statement. The function being `const` is not enough. For example, with `const`, the program below will not compile (NOTE this is a struct):
+```
+    #include <iostream>
+    
+    struct Pair
+    {
+        int m_x {};
+        int m_y {};
+    
+        int greater() const
+        {
+            return (m_x > m_y  ? m_x : m_y);
+        }
+    };
+    
+    int main()
+    {
+        Pair p { 5, 6 };                  // inputs are constexpr values
+        std::cout << p.greater() << '\n'; // p.greater() evaluates at runtime
+    
+        constexpr int g { p.greater() };  // compile error: greater() not constexpr
+        std::cout << g << '\n';
+    
+        return 0;
+    }
+```
+* This is the same program but with `constexpr` and it does compile (NOTE this is a struct).
+```
+    #include <iostream>
+    
+    struct Pair // Pair is an aggregate
+    {
+        int m_x {};
+        int m_y {};
+    
+        constexpr int greater() const
+        {
+            return (m_x > m_y  ? m_x : m_y);
+        }
+    };
+    
+    int main()
+    {
+        constexpr Pair p { 5, 6 };        // now constexpr
+        std::cout << p.greater() << '\n'; // p.greater() evaluates at runtime or compile-time
+    
+        constexpr int g { p.greater() };  // p.greater() must evaluate at compile-time
+        std::cout << g << '\n';
+    
+        return 0;
+    }
+```
+* Changing the `Pair` from `struct` to `class` causes the code to not compile. This is because the constructor function of the class must also be `constexpr`. Making the constructor `constexpr` fixes the issue and the code compiles.
+```
+    #include <iostream>
+    
+    class Pair
+    {
+    private:
+        int m_x {};
+        int m_y {};
+    
+    public:
+        constexpr Pair(int x, int y): m_x { x }, m_y { y } {} // now constexpr
+    
+        constexpr int greater() const
+        {
+            return (m_x > m_y  ? m_x : m_y);
+        }
+    };
+    
+    int main()
+    {
+        constexpr Pair p { 5, 6 };
+        std::cout << p.greater() << '\n';
+    
+        constexpr int g { p.greater() };
+        std::cout << g << '\n';
+    
+        return 0;
+    }
+```
+* If class needs to be able to be evaluated at compile-time, constructor constexpr, as well as functions that need to be evaluated at compile time.
+* For C++11, (non-static) constexpr member functions are implicitly const (except constructors). However, as of C++14, member functions are not implicitly const and must be marked as such if this is desired.
+* Other notes:
+    - A non-const member function can modify members of non-const objects.
+    - A constexpr member function can be called in either runtime contexts or compile-time contexts.
+    - See example below ...
+```
+    #include <iostream>
+    
+    class Pair
+    {
+    private:
+        int m_x {};
+        int m_y {};
+    
+    public:
+        constexpr Pair(int x, int y): m_x { x }, m_y { y } {}
+    
+        constexpr int greater() const // constexpr and const
+        {
+            return (m_x > m_y  ? m_x : m_y);
+        }
+    
+        constexpr void reset() // constexpr but non-const
+        {
+            m_x = m_y = 0; // non-const member function can change members
+        }
+    
+        constexpr const int& getX() const { return m_x; }
+    };
+    
+    // This function is constexpr
+    constexpr Pair zero()
+    {
+        Pair p { 1, 2 }; // p is non-const
+        p.reset();       // okay to call non-const member function on non-const object
+        return p;
+    }
+    
+    int main()
+    {
+        Pair p1 { 3, 4 };
+        p1.reset();                     // okay to call non-const member function on non-const object
+        std::cout << p1.getX() << '\n'; // prints 0
+    
+        Pair p2 { zero() };             // zero() will be evaluated at runtime
+        p2.reset();                     // okay to call non-const member function on non-const object
+        std::cout << p2.getX() << '\n'; // prints 0
+    
+        constexpr Pair p3 { zero() };   // zero() will be evaluated at compile-time
+    //    p3.reset();                   // Compile error: can't call non-const member function on const object
+        std::cout << p3.getX() << '\n'; // prints 0
+    
+        return 0;
+    }
+```
+* For the example below, `constexpr` indicates that the member function can be evaluated at compile-time. The `const int&` is the return type of the function. The rightmost `const` means the member-function itself is const so it can be called on const objects.
+```
+    constexpr const int& getX() const { return m_x; }
+```
+
+Continue with 14.x — compare my question 2 solution to authors
