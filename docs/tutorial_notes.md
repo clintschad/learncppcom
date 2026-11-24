@@ -1780,7 +1780,7 @@ This prints out:
 * In/out parameter - parameter used as both an input from the caller and as output data to be returned to the caller.
 * When using pass-by-reference, prefer pass by const reference.
 
-## 12.14  — Type deduction with pointers, references, and const
+### 12.14  — Type deduction with pointers, references, and const
 * Remember from section 10.8 that variables of type `auto` will drop `const` if deducing type from another `const` variable.
 * Type deduction also drops references.
 * Top-level and low-level const
@@ -4913,4 +4913,529 @@ int main()
     constexpr const int& getX() const { return m_x; }
 ```
 
-Continue with 14.x — compare my question 2 solution to authors
+## Chapter 15 — More on Classes
+
+### 15.1 — The hidden “this” pointer and member function chaining
+* All (non-static) member functions in a class have a `this` pointer that holds the address of the implicit object. Take, for example, the program below...
+```
+    #include <iostream>
+    
+    class Simple
+    {
+    private:
+        int m_id{};
+    
+    public:
+        Simple(int id)
+            : m_id{ id }
+        {
+        }
+    
+        int getID() const { return m_id; }
+        void setID(int id) { m_id = id; }
+    
+        void print() const { std::cout << this->m_id; } // use `this` pointer to access the implicit object and operator-> to select member m_id
+    };
+    
+    int main()
+    {
+        Simple simple{ 1 };
+        simple.setID(2);
+    
+        simple.print();
+    
+        return 0;
+    }
+```
+* To demonstrate what `this` is:
+    - in main above, the compiler converts `simple.setID(2);` to `Simple::setID(&simple, 2);`
+    - in the `Simple` class above, the compiler converts `void setID(int id) { m_id = id; }` to `static void setID(Simple* const this, int id) { this->m_id = id; }`.
+* Example of using this to distinguish between a local parameter and member variable:
+```
+    struct Something
+    {
+        int data{}; // not using m_ prefix because this is a struct
+    
+        void setData(int data)
+        {
+            this->data = data; // this->data is the member, data is the local parameter
+        }
+    };
+```
+* It may be useful for a member function to return `*this` (address of the object), in particular for _function chaining_. Take the following program for example ...
+```
+    #include <iostream>
+    
+    class Calc
+    {
+    private:
+        int m_value{};
+    
+    public:
+    
+        void add(int value) { m_value += value; }
+        void sub(int value) { m_value -= value; }
+        void mult(int value) { m_value *= value; }
+    
+        int getValue() const { return m_value; }
+    };
+    
+    int main()
+    {
+        Calc calc{};
+        calc.add(5); // returns void
+        calc.sub(3); // returns void
+        calc.mult(4); // returns void
+    
+        std::cout << calc.getValue() << '\n';
+    
+        return 0;
+    }
+```
+* .... Multiple lines are needed to perform the add, sub, and mult calculations. However, these could be chained together onto one line ...
+```
+    #include <iostream>
+    
+    class Calc
+    {
+    private:
+        int m_value{};
+    
+    public:
+        Calc& add(int value) { m_value += value; return *this; }
+        Calc& sub(int value) { m_value -= value; return *this; }
+        Calc& mult(int value) { m_value *= value; return *this; }
+    
+        int getValue() const { return m_value; }
+    };
+    
+    int main()
+    {
+        Calc calc{};
+        calc.add(5).sub(3).mult(4); // method chaining
+    
+        std::cout << calc.getValue() << '\n';
+    
+        return 0;
+    }
+```
+* An object can be reset to its default state by overwriting the object with a new one. This can be placed in a _reset_ member function. For example,
+```
+    void reset()
+    {
+        *this = {}; // value initialize a new object and overwrite the implicit object
+    }
+```
+* Below is a program showing it in use:
+```
+    #include <iostream>
+    
+    class Calc
+    {
+    private:
+        int m_value{};
+    
+    public:
+        Calc& add(int value) { m_value += value; return *this; }
+        Calc& sub(int value) { m_value -= value; return *this; }
+        Calc& mult(int value) { m_value *= value; return *this; }
+    
+        int getValue() const { return m_value; }
+    
+        void reset() { *this = {}; }
+    };
+    
+    
+    int main()
+    {
+        Calc calc{};
+        calc.add(5).sub(3).mult(4);
+    
+        std::cout << calc.getValue() << '\n'; // prints 8
+    
+        calc.reset();
+    
+        std::cout << calc.getValue() << '\n'; // prints 0
+    
+        return 0;
+    }
+```
+
+### 15.2 — Classes and header files
+* Member function definitions can be moved outside the class. Instead, a function declaration inside the class is used, and the function definition can be placed outside the class, with the definition using the namespace of the class. See example below.
+```
+    #include <iostream>
+    
+    class Date
+    {
+    private:
+        int m_year{};
+        int m_month{};
+        int m_day{};
+    
+    public:
+        Date(int year, int month, int day); // constructor declaration
+    
+        void print() const; // print function declaration
+    
+        int getYear() const { return m_year; }
+        int getMonth() const { return m_month; }
+        int getDay() const  { return m_day; }
+    };
+    
+    Date::Date(int year, int month, int day) // constructor definition
+        : m_year{ year }
+        , m_month{ month }
+        , m_day{ day }
+    {
+    }
+    
+    void Date::print() const // print function definition
+    {
+        std::cout << "Date(" << m_year << ", " << m_month << ", " << m_day << ")\n";
+    };
+    
+    int main()
+    {
+        const Date d{ 2015, 10, 14 };
+        d.print();
+    
+        return 0;
+    }
+```
+* Prefer to leave getter, setter, and one-line functions inside the class definition since moving them outside would require more lines and clutter.
+* To use a class in multiple cpp files, place the full definition of the class in a header file and include in each cpp file that needs it.
+* Member function definitions not in the class can be in another source file. This source file must include the header file. Now, any other source file that needs the class can just include the header as before. The linker will connect the function calls to the definitions in the source file containing the function defintions.
+* If a member function is defined in a header file but outside the class, ensure the function is an `inline` function. If the function is inside the class definition, it is implicitly `inline` and thus does not need this keyword. This can be used to create "header-only" classes which are convenient for distribution.
+* Place default arguments for member functions inside the class definition.
+
+### 15.3 — Nested types (member types)
+* In the two programs below, compare how the enums are used:
+```
+    #include <iostream>
+    
+    enum class FruitType
+    {
+    	apple,
+    	banana,
+    	cherry
+    };
+    
+    class Fruit
+    {
+    private:
+    	FruitType m_type { };
+    	int m_percentageEaten { 0 };
+    
+    public:
+    	Fruit(FruitType type) :
+    		m_type { type }
+    	{
+    	}
+    
+    	FruitType getType() { return m_type; }
+    	int getPercentageEaten() { return m_percentageEaten; }
+    
+    	bool isCherry() { return m_type == FruitType::cherry; }
+    
+    };
+    
+    int main()
+    {
+    	Fruit apple { FruitType::apple };
+    
+    	if (apple.getType() == FruitType::apple)
+    		std::cout << "I am an apple";
+    	else
+    		std::cout << "I am not an apple";
+    
+    	return 0;
+    }
+```
+* ...
+```
+    #include <iostream>
+    
+    class Fruit
+    {
+    public:
+    	// FruitType is now inside the class, under the *public access specifier*
+       // We've also renamed it Type and made it an enum rather than an enum class
+    	enum Type
+    	{
+    		apple,
+    		banana,
+    		cherry
+    	};
+    
+    private:
+    	Type m_type {};
+    	int m_percentageEaten { 0 };
+    
+    public:
+    	Fruit(Type type) :
+    		m_type { type }
+    	{
+    	}
+    
+    	Type getType() { return m_type;  }
+    	int getPercentageEaten() { return m_percentageEaten;  }
+    
+    	bool isCherry() { return m_type == cherry; } // Since the enum has "public access" inside the class, prefix enumerators are no longer needed (while inside the class)
+    };
+    
+    int main()
+    {
+    	// Note: Outside the class, the enumerators are accessed via the Fruit:: prefix now
+    	Fruit apple { Fruit::apple };
+    
+    	if (apple.getType() == Fruit::apple)
+    		std::cout << "I am an apple";
+    	else
+    		std::cout << "I am not an apple";
+    
+    	return 0;
+    }
+```
+* Define nested types (e.g. the enum in the example program above) at the top of the class.
+* Classes can also contain nested typedefs or type aliases:
+```
+#include <iostream>
+#include <string>
+#include <string_view>
+
+class Employee
+{
+public:
+    using IDType = int;
+
+private:
+    std::string m_name{};
+    IDType m_id{};
+    double m_wage{};
+
+public:
+    Employee(std::string_view name, IDType id, double wage)
+        : m_name { name }
+        , m_id { id }
+        , m_wage { wage }
+    {
+    }
+
+    const std::string& getName() { return m_name; }
+    IDType getId() { return m_id; } // can use unqualified name within class
+};
+
+int main()
+{
+    Employee john { "John", 1, 45000 };
+    Employee::IDType id { john.getId() }; // must use fully qualified name outside class
+
+    std::cout << john.getName() << " has id: " << id << '\n';
+
+    return 0;
+}
+```
+* The above program prints `John has id: 1`
+* A nested class does not have direct access to the outer class's members, nor does it have access to the outer class's `this` pointer, so it can't use that to access the outer class's members either. Instead, an outer object reference can be passed to a function of the nested class. Once here, this function has access to the outer class's members, even private members; it does not need to use the outer class's get/set functions. For example ...
+```
+    #include <iostream>
+    #include <string>
+    #include <string_view>
+    
+    class Employee
+    {
+    public:
+        using IDType = int;
+    
+        class Printer
+        {
+        public:
+            void print(const Employee& e) const
+            {
+                // Printer can't access Employee's `this` pointer
+                // so we can't print m_name and m_id directly
+                // Instead, we have to pass in an Employee object to use
+                // Because Printer is a member of Employee,
+                // we can access private members e.m_name and e.m_id directly
+                std::cout << e.m_name << " has id: " << e.m_id << '\n';
+            }
+        };
+    
+    private:
+        std::string m_name{};
+        IDType m_id{};
+        double m_wage{};
+    
+    public:
+        Employee(std::string_view name, IDType id, double wage)
+            : m_name{ name }
+            , m_id{ id }
+            , m_wage{ wage }
+        {
+        }
+    
+        // removed the access functions in this example (since they aren't used)
+    };
+    
+    int main()
+    {
+        const Employee john{ "John", 1, 45000 };
+        const Employee::Printer p{}; // instantiate an object of the inner class
+        p.print(john);
+    
+        return 0;
+    }
+```
+* ... prints `John has id: 1`.
+* A nested type can be forward declared within the class that encloses it. The nested type can then be defined later, either within the enclosing class, or outside of it. However, a nested type cannot be forward declared prior to the definition of the enclosing class. For example:
+```
+    #include <iostream>
+    
+    class outer;         // okay: can forward declare non-nested type
+    class outer::inner1; // error: can't forward declare nested type prior to outer class definition
+    
+    class outer
+    {
+    public:
+        class inner1{}; // note: nested type declared here
+    };
+    
+    class outer::inner1; // okay (but redundant) since nested type has already been declared as part of outer class definition
+    
+    int main()
+    {
+        return 0;
+    }
+```
+
+### 15.4 — Introduction to destructors
+* _Destructor_ - member function called automatically when an object of the class will be destroyed. Typically used for clean up before the object is destroyed.
+* Naming rules:
+    - Must have same name as class and preceding with a tilde (~)
+    - Takes no arguments
+    - No return type
+* A class can only have on destructor.
+* Generally should not call a destructor explicitly.
+* Destructors can call other member functions since they're available before the destructor finishes.
+* Simple destructor example:
+```
+    #include <iostream>
+    
+    class Simple
+    {
+    private:
+        int m_id {};
+    
+    public:
+        Simple(int id)
+            : m_id { id }
+        {
+            std::cout << "Constructing Simple " << m_id << '\n';
+        }
+    
+        ~Simple() // here's our destructor
+        {
+            std::cout << "Destructing Simple " << m_id << '\n';
+        }
+    
+        int getID() const { return m_id; }
+    };
+    
+    int main()
+    {
+        // Allocate a Simple
+        Simple simple1{ 1 };
+        {
+            Simple simple2{ 2 };
+        } // simple2 dies here
+    
+        return 0;
+    } // simple1 dies here
+```
+* Implicit destructor - if a class does not have an explicitly defined one, the compiler will provide one, where the body of the destructor function is empty. It's okay to let the compiler provide one if you don't need a destructor to do anything special.
+* With functions that exit the program early, such as `std::exit()`, be aware that destructors will not be called.
+
+### 15.5 — Class templates with member functions
+* Below is a previous example of using a template type with a struct:
+```
+    #include <iostream>
+    
+    template <typename T>
+    struct Pair
+    {
+        T first{};
+        T second{};
+    };
+    
+    // Here's a deduction guide for our Pair (required in C++17 or older)
+    // Pair objects initialized with arguments of type T and T should deduce to Pair<T>
+    template <typename T>
+    Pair(T, T) -> Pair<T>;
+    
+    int main()
+    {
+        Pair<int> p1{ 5, 6 };        // instantiates Pair<int> and creates object p1
+        std::cout << p1.first << ' ' << p1.second << '\n';
+    
+        Pair<double> p2{ 1.2, 3.4 }; // instantiates Pair<double> and creates object p2
+        std::cout << p2.first << ' ' << p2.second << '\n';
+    
+        Pair<double> p3{ 7.8, 9.0 }; // creates object p3 using prior definition for Pair<double>
+        std::cout << p3.first << ' ' << p3.second << '\n';
+    
+        return 0;
+    }
+```
+* Here is a similar example to above but using a class:
+```
+    #include <ios>       // for std::boolalpha
+    #include <iostream>
+    
+    template <typename T>
+    class Pair
+    {
+    private:
+        T m_first{};
+        T m_second{};
+    
+    public:
+        // When we define a member function inside the class definition,
+        // the template parameter declaration belonging to the class applies
+        Pair(const T& first, const T& second)
+            : m_first{ first }
+            , m_second{ second }
+        {
+        }
+    
+        bool isEqual(const Pair<T>& pair);
+    };
+    
+    // When we define a member function outside the class definition,
+    // we need to resupply a template parameter declaration
+    template <typename T>
+    bool Pair<T>::isEqual(const Pair<T>& pair)
+    {
+        return m_first == pair.m_first && m_second == pair.m_second;
+    }
+    
+    int main()
+    {
+        Pair p1{ 5, 6 }; // uses CTAD to infer type Pair<int>
+        std::cout << std::boolalpha << "isEqual(5, 6): " << p1.isEqual( Pair{5, 6} ) << '\n';
+        std::cout << std::boolalpha << "isEqual(5, 7): " << p1.isEqual( Pair{5, 7} ) << '\n';
+    
+        return 0;
+    }
+```
+* _Injected class names_ - within a class template's scope, it isn't necessary to restate the template parameter, as the compiler will fill this in for us. For example, in the class template example above, the constructor Pair needs to be Pair<T>, which the compiler automatically fills in. Similarly, in the function isEqual
+```
+bool Pair<T>::isEqual(const Pair& pair)` 
+```
+can be used instead of
+```
+bool Pair<T>::isEqual(const Pair<T>& pair)
+```
+* Define any member function templates outside the class definition just below the class definition (in the same file).
+
+### 15.6 — Static member variables
