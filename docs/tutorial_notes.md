@@ -5439,3 +5439,166 @@ bool Pair<T>::isEqual(const Pair<T>& pair)
 * Define any member function templates outside the class definition just below the class definition (in the same file).
 
 ### 15.6 — Static member variables
+* A _static member variable_ is a global variable that lives inside the scope of the class. Each object has access to this global variable, so an object that changes this static member variable changes it for all objects, e.g. it appears "shared" amongst all objects. For example ...
+```
+    #include <iostream>
+    
+    struct Something
+    {
+        static int s_value; // declare s_value as static (initializer moved below)
+    };
+    
+    int Something::s_value{ 1 }; // define and initialize s_value to 1 (we'll discuss this section below)
+    
+    int main()
+    {
+        Something first{};
+        Something second{};
+    
+        first.s_value = 2;
+    
+        std::cout << first.s_value << '\n';
+        std::cout << second.s_value << '\n';
+        return 0;
+    }
+```
+* ... prints
+```
+2
+2
+```
+* A class static member variable ultimately is a global variable (within the scope of the class) and is technically independent of objects. Thus, the class static member variable can be accessed even if no objects are instantiated and can be accessed without going through an object. For example ...
+```
+class Something
+{
+public:
+    static int s_value; // declare s_value as static
+};
+
+int Something::s_value{ 1 }; // define and initialize s_value to 1 (we'll discuss this section below)
+
+int main()
+{
+    // note: we're not instantiating any objects of type Something
+
+    Something::s_value = 2;
+    std::cout << Something::s_value << '\n';
+    return 0;
+}
+```
+* Prefer to access static members using the class name and the scope resolution operator `::`.
+* Static member variables can be explicitly defined (and optionally initialized) outside the class in the global scope. This is done in the example above.
+* If a static member variable is not initialized, it is initialized to zero by default.
+* Static member variables can be defined and initialized regardless whether it's access level is `public`, `private`, or `protected`.
+* `static const`, `static inline`, and `static constexpr` can be defined and init inside the class definition. This is the preferred way to define and init static member variables. See example below:
+```
+class Whatever
+{
+public:
+    static const int s_value{ 4 }; // a static const int can be defined and initialized directly
+    static inline int t_value{ 5 }; // a static inline variable can be defined and initialized directly
+    static constexpr double s_value{ 2.2 }; // ok
+};
+```
+* A good example of using a static member variable, where every object gets its own unique ID:
+```
+    #include <iostream>
+    
+    class Something
+    {
+    private:
+        static inline int s_idGenerator { 1 };
+        int m_id {};
+    
+    public:
+        // grab the next value from the id generator
+        Something() : m_id { s_idGenerator++ }
+        {
+        }
+    
+        int getID() const { return m_id; }
+    };
+    
+    int main()
+    {
+        Something first{};
+        Something second{};
+        Something third{};
+    
+        std::cout << first.getID() << '\n';
+        std::cout << second.getID() << '\n';
+        std::cout << third.getID() << '\n';
+        return 0;
+    }
+```
+* Another good use of a static member variable is the case of a lookup table. Rather than all objects having copies, they all have access to a shared one. This saves memory.
+* Only static members may use type deduction (auto and CTAD). Non-static members may not use auto or CTAD.
+
+### 15.7 — Static member functions
+* Static member variables can also be directly accessed through the class instead of through an object:
+```
+    #include <iostream>
+    
+    class Something
+    {
+    public:
+        static inline int s_value { 1 };
+    };
+    
+    int main()
+    {
+        std::cout << Something::s_value; // s_value is public, we can access it directly
+    }
+```
+* However, if the static variable is `private`, the compiler will error.
+* Static member functions, like static member variables, can be directly called through the class without having to make any objects. Also like static member variables, they can be called through objects, though this isn't recommended. Example:
+```
+    #include <iostream>
+    
+    class Something
+    {
+    private:
+        static inline int s_value { 1 };
+    
+    public:
+        static int getValue() { return s_value; } // static member function
+    };
+    
+    int main()
+    {
+        std::cout << Something::getValue() << '\n';
+    }
+```
+* Because static member functions are not associated with any object
+    - they can only access static member variables.
+    - they do not have a `this` pointer.
+* Static member functions can be defined outside the class definition. Example:
+```
+    #include <iostream>
+    
+    class IDGenerator
+    {
+    private:
+        static inline int s_nextID { 1 };
+    
+    public:
+         static int getNextID(); // Here's the declaration for a static function
+    };
+    
+    // Here's the definition of the static function outside of the class.  Note we don't use the static keyword here.
+    int IDGenerator::getNextID() { return s_nextID++; }
+    
+    int main()
+    {
+        for (int count{ 0 }; count < 5; ++count)
+            std::cout << "The next ID is: " << IDGenerator::getNextID() << '\n';
+    
+        return 0;
+    }
+```
+* Make static member function inline if it is defined in a header file and outside the class definition.
+* Be careful using static member variables and functions since they essentially act as global variables. If possible, prefer "normal" (non-static) member variables and functions and create a global object. Then, if necessary, other non-global objects can be created without interfering with the global object.
+* A pure static class is almost the same as a namespace, except a static class has access controls.
+
+### 15.8 — Friend non-member functions
+* 
