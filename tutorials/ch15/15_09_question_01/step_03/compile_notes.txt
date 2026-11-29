@@ -1,0 +1,4 @@
+Note: since there are now multiple source files (cpp files), you must add all these to the g++ compile command. The command that worked was:
+
+g++ main.cpp Point3d.cpp Vector3d.cpp -std=c++17 -o main
+

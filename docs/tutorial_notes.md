@@ -5601,4 +5601,328 @@ public:
 * A pure static class is almost the same as a namespace, except a static class has access controls.
 
 ### 15.8 — Friend non-member functions
-* 
+* The `friend` keyword gives a particular non-member function or class special access to a class's member variables. For example:
+```
+    #include <iostream>
+    
+    class Accumulator
+    {
+    private:
+        int m_value { 0 };
+    
+    public:
+        void add(int value) { m_value += value; }
+    
+        // Here is the friend declaration that makes non-member function void print(const Accumulator& accumulator) a friend of Accumulator
+        friend void print(const Accumulator& accumulator);
+    };
+    
+    void print(const Accumulator& accumulator)
+    {
+        // Because print() is a friend of Accumulator
+        // it can access the private members of Accumulator
+        std::cout << accumulator.m_value;
+    }
+    
+    int main()
+    {
+        Accumulator acc{};
+        acc.add(5); // add 5 to the accumulator
+    
+        print(acc); // call the print() non-member function
+    
+        return 0;
+    }
+```
+* A `friend` non-member function can be defined inside the class. This function is still a non-member function, as the `friend` keyword forces this. For example:
+```
+    #include <iostream>
+    
+    class Accumulator
+    {
+    private:
+        int m_value { 0 };
+    
+    public:
+        void add(int value) { m_value += value; }
+    
+        // Friend functions defined inside a class are non-member functions
+        friend void print(const Accumulator& accumulator)
+        {
+            // Because print() is a friend of Accumulator
+            // it can access the private members of Accumulator
+            std::cout << accumulator.m_value;
+        }
+    };
+    
+    int main()
+    {
+        Accumulator acc{};
+        acc.add(5); // add 5 to the accumulator
+    
+        print(acc); // call the print() non-member function
+    
+        return 0;
+    }
+```
+* An example of preferring a friend non-member function. Below, one would probably prefer the `isEqualToNonmember` function:
+```
+    #include <iostream>
+    
+    class Value
+    {
+    private:
+        int m_value{};
+    
+    public:
+        explicit Value(int v): m_value { v }  { }
+    
+        bool isEqualToMember(const Value& v) const;
+        friend bool isEqualToNonmember(const Value& v1, const Value& v2);
+    };
+    
+    bool Value::isEqualToMember(const Value& v) const
+    {
+        return m_value == v.m_value;
+    }
+    
+    bool isEqualToNonmember(const Value& v1, const Value& v2)
+    {
+        return v1.m_value == v2.m_value;
+    }
+    
+    int main()
+    {
+        Value v1 { 5 };
+        Value v2 { 6 };
+    
+        std::cout << v1.isEqualToMember(v2) << '\n';
+        std::cout << isEqualToNonmember(v1, v2) << '\n';
+    
+        return 0;
+    }
+```
+* Below is an example of a non-member function being friends in multiple classes:
+```
+    #include <iostream>
+    
+    class Humidity; // forward declaration of Humidity
+    
+    class Temperature
+    {
+    private:
+        int m_temp { 0 };
+    public:
+        explicit Temperature(int temp) : m_temp { temp } { }
+    
+        friend void printWeather(const Temperature& temperature, const Humidity& humidity); // forward declaration needed for this line
+    };
+    
+    class Humidity
+    {
+    private:
+        int m_humidity { 0 };
+    public:
+        explicit Humidity(int humidity) : m_humidity { humidity } {  }
+    
+        friend void printWeather(const Temperature& temperature, const Humidity& humidity);
+    };
+    
+    void printWeather(const Temperature& temperature, const Humidity& humidity)
+    {
+        std::cout << "The temperature is " << temperature.m_temp <<
+           " and the humidity is " << humidity.m_humidity << '\n';
+    }
+    
+    int main()
+    {
+        Humidity hum { 10 };
+        Temperature temp { 12 };
+    
+        printWeather(temp, hum);
+    
+        return 0;
+    }
+```
+* A friend function should prefer to use the class interface over direct access whenever possible.
+* Prefer to implement a function as a non-friend when possible and reasonable. Below are two examples, one with `friend` and without. With `friend` ...
+```
+    #include <iostream>
+    
+    class Accumulator
+    {
+    private:
+        int m_value { 0 }; // if we rename this
+    
+    public:
+        void add(int value) { m_value += value; } // we need to modify this
+    
+        friend void print(const Accumulator& accumulator);
+    };
+    
+    void print(const Accumulator& accumulator)
+    {
+        std::cout << accumulator.m_value; // and we need to modify this
+    }
+    
+    int main()
+    {
+        Accumulator acc{};
+        acc.add(5); // add 5 to the accumulator
+    
+        print(acc); // call the print() non-member function
+    
+        return 0;
+    }
+``` 
+... and without `friend` ...
+```
+    #include <iostream>
+    
+    class Accumulator
+    {
+    private:
+        int m_value { 0 };
+    
+    public:
+        void add(int value) { m_value += value; }
+        int value() const { return m_value; } // added this reasonable access function
+    };
+    
+    void print(const Accumulator& accumulator) // no longer a friend of Accumulator
+    {
+        std::cout << accumulator.value(); // use access function instead of direct access
+    }
+    
+    int main()
+    {
+        Accumulator acc{};
+        acc.add(5); // add 5 to the accumulator
+    
+        print(acc); // call the print() non-member function
+    
+        return 0;
+    }
+```
+
+### 15.9 — Friend classes and friend member functions
+* A _friend class_ is a class that can access the private and protected members of another class. For example:
+```
+    #include <iostream>
+    
+    class Storage
+    {
+    private:
+        int m_nValue {};
+        double m_dValue {};
+    public:
+        Storage(int nValue, double dValue)
+           : m_nValue { nValue }, m_dValue { dValue }
+        { }
+    
+        // Make the Display class a friend of Storage
+        friend class Display;
+    };
+    
+    class Display
+    {
+    private:
+        bool m_displayIntFirst {};
+    
+    public:
+        Display(bool displayIntFirst)
+             : m_displayIntFirst { displayIntFirst }
+        {
+        }
+    
+        // Because Display is a friend of Storage, Display members can access the private members of Storage
+        void displayStorage(const Storage& storage)
+        {
+            if (m_displayIntFirst)
+                std::cout << storage.m_nValue << ' ' << storage.m_dValue << '\n';
+            else // display double first
+                std::cout << storage.m_dValue << ' ' << storage.m_nValue << '\n';
+        }
+    
+        void setDisplayIntFirst(bool b)
+        {
+             m_displayIntFirst = b;
+        }
+    };
+    
+    int main()
+    {
+        Storage storage { 5, 6.7 };
+        Display display { false };
+    
+        display.displayStorage(storage);
+    
+        display.setDisplayIntFirst(true);
+        display.displayStorage(storage);
+    
+        return 0;
+    }
+```
+* Some notes from the program above:
+    - Display has no access to `Storage`'s `*this` pointer.
+    - Friendship is not reciprocal. Just because `Display` is a friend of `Storage`, this does not mean `Storage` is a friend of `Display`.
+* Friendship is not transitive.
+* Friendship is not inherited.
+* It is possible to make just a class's member function a frienc, instead of the entire class. For example:
+```
+    #include <iostream>
+    
+    class Storage; // forward declaration for class Storage
+    
+    class Display
+    {
+    private:
+    	bool m_displayIntFirst {};
+    
+    public:
+    	Display(bool displayIntFirst)
+    		: m_displayIntFirst { displayIntFirst }
+    	{
+    	}
+    
+    	void displayStorage(const Storage& storage); // forward declaration for Storage needed for reference here
+    };
+    
+    class Storage // full definition of Storage class
+    {
+    private:
+    	int m_nValue {};
+    	double m_dValue {};
+    public:
+    	Storage(int nValue, double dValue)
+    		: m_nValue { nValue }, m_dValue { dValue }
+    	{
+    	}
+    
+    	// Make the Display::displayStorage member function a friend of the Storage class
+    	// Requires seeing the full definition of class Display (as displayStorage is a member)
+    	friend void Display::displayStorage(const Storage& storage);
+    };
+    
+    // Now we can define Display::displayStorage
+    // Requires seeing the full definition of class Storage (as we access Storage members)
+    void Display::displayStorage(const Storage& storage)
+    {
+    	if (m_displayIntFirst)
+    		std::cout << storage.m_nValue << ' ' << storage.m_dValue << '\n';
+    	else // display double first
+    		std::cout << storage.m_dValue << ' ' << storage.m_nValue << '\n';
+    }
+    
+    int main()
+    {
+        Storage storage { 5, 6.7 };
+        Display display { false };
+        display.displayStorage(storage);
+    
+        return 0;
+    }
+```
+
+### 15.10 — Ref qualifiers
+
