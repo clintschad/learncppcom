@@ -5960,5 +5960,197 @@ public:
     	return 0;
     }
 ```
+DEC 8TH, 2026
+SKIPPING CHAPTERS 16-23
 
-Continue with chapter 16
+## Chapter 24 — Inheritance
+### 24.2 — Basic inheritance in C++
+* Use inheritance if it is an "is-a" relationship (not a does it have this) relationship? For example, a baseball player _is a_ person; a baseball player does not have a person. Since this is an _is a_ relationship, inheritance is appropriate, where baseball player inherits from person.
+* In C++ inheritance, the child class gets the member variables and functions of the parent class (at least how it's being used with `public` in this section).
+* Basic example using inheritance where baseball player inherits from person:
+```
+#include <iostream>
+#include <string>
+#include <string_view>
+
+class Person
+{
+public:
+    std::string m_name{};
+    int m_age{};
+
+    Person(std::string_view name = "", int age = 0)
+        : m_name{name}, m_age{age}
+    {
+    }
+
+    const std::string& getName() const { return m_name; }
+    int getAge() const { return m_age; }
+
+};
+
+// BaseballPlayer publicly inheriting Person
+class BaseballPlayer : public Person
+{
+public:
+    double m_battingAverage{};
+    int m_homeRuns{};
+
+    BaseballPlayer(double battingAverage = 0.0, int homeRuns = 0)
+       : m_battingAverage{battingAverage}, m_homeRuns{homeRuns}
+    {
+    }
+};
+
+int main()
+{
+    // Create a new BaseballPlayer object
+    BaseballPlayer joe{};
+    // Assign it a name (we can do this directly because m_name is public)
+    joe.m_name = "Joe";
+    // Print out the name
+    std::cout << joe.getName() << '\n'; // use the getName() function we've acquired from the Person base class
+
+    return 0;
+}
+```
+* Inheritance can chain. Using the example above, if a `Catcher` class was added as a child to the `BaseballPlayer` class, then `Catcher` would inherit everything from both the `BaseballPlayer` and `Person` classes.
+
+### 24.3 — Order of construction of derived classes
+* When a child class object is instantiated, the parent is instantiated first and then the child, since the child uses variables and functions from the parent. If there is a chain (e.g. grandparent -> parent -> child), when a child class is instantiated, its ancestors are instantiated in order from "oldest" (or most base) to "youngest" (or derived).
+* This _chain_ is also known as an _inheritance tree_.
+* Below is an example illustrating instantiating objects at different levels of the inheritance tree:
+```
+    #include <iostream>
+
+    class A
+    {
+    public:
+        A()
+        {
+            std::cout << "A\n";
+        }
+    };
+
+    class B: public A
+    {
+    public:
+        B()
+        {
+            std::cout << "B\n";
+        }
+    };
+
+    class C: public B
+    {
+    public:
+        C()
+        {
+            std::cout << "C\n";
+        }
+    };
+
+    class D: public C
+    {
+    public:
+        D()
+        {
+            std::cout << "D\n";
+        }
+    };
+```
+* The above code prints out:
+```
+    Constructing A:
+    A
+    Constructing B:
+    A
+    B
+    Constructing C:
+    A
+    B
+    C
+    Constructing D:
+    A
+    B
+    C
+    D
+```
+
+### 24.4 — Constructors and initialization of derived classes
+* To initialize a parent class, call the desired parent class's constructor in the initializer list of the child class, e.g.
+```
+    class Base
+    {
+    public:
+        int m_id {};
+
+        Base(int id=0)
+            : m_id{ id }
+        {
+        }
+
+        int getId() const { return m_id; }
+    };
+
+    class Derived: public Base
+    {
+    public:
+        double m_cost {};
+
+        Derived(double cost=0.0, int id=0)
+            : Base{ id } // Call Base(int) constructor with value id!
+            , m_cost{ cost }
+        {
+        }
+
+        double getCost() const { return m_cost; }
+    };
+```
+* In the above example, it doens't matter where in the `Derived` constructor initializer list the `Base` constructor is called. In general, it will always execute first.
+* With this in mind, we can now make the member variables private, which they should be and use the public access functions to access them:
+```
+    #include <iostream>
+
+    class Base
+    {
+    private: // our member is now private
+        int m_id {};
+
+    public:
+        Base(int id=0)
+            : m_id{ id }
+        {
+        }
+
+        int getId() const { return m_id; }
+    };
+
+    class Derived: public Base
+    {
+    private: // our member is now private
+        double m_cost;
+
+    public:
+        Derived(double cost=0.0, int id=0)
+            : Base{ id } // Call Base(int) constructor with value id!
+            , m_cost{ cost }
+        {
+        }
+
+        double getCost() const { return m_cost; }
+    };
+
+    int main()
+    {
+        Derived derived{ 1.3, 5 }; // use Derived(double, int) constructor
+        std::cout << "Id: " << derived.getId() << '\n';
+        std::cout << "Cost: " << derived.getCost() << '\n';
+
+        return 0;
+    }
+```
+
+* Constructors can only call constructor from the immediate parent/base class.
+* If A is the base class, and B is the child class of A, and C is the child class of B, e.g. A->B->C, then when calling the constructor for C, the constructor for B is called, which calls the constructor for A. A constructs its object, which returns control to B to construct its object, which returns control to C to construct it object.
+* Using the example above, destructors work in the opposite order. So the C destructor would be called first, and then the B destructor, and finally the A destructor.
